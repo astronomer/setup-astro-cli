@@ -1,0 +1,87 @@
+name: "Setup Astro CLI"
+description: "Installs the Astro CLI for use in subsequent steps or actions"
+author: "Astronomer"
+branding:
+  icon: "download-cloud"
+  color: "purple"
+inputs:
+  version:
+    required: false
+    default: ""
+    description: "The desired Astro CLI version to install. Example: '1.29.0' or 'v1.29.0'. Defaults to the latest version."
+  download-url:
+    required: false
+    default: ""
+    description: "Alternate download URL to download the Astro CLI binary. When set, the binary is downloaded from this URL instead of using the standard installer script."
+outputs:
+  cli-version:
+    description: "The version of the Astro CLI that was installed or found"
+    value: ${{ steps.setup-astro-cli.outputs.CLI_VERSION }}
+  cli-path:
+    description: "The path to the installed Astro CLI binary"
+    value: ${{ steps.setup-astro-cli.outputs.CLI_PATH }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Install Astro CLI
+      id: setup-astro-cli
+      env:
+        INPUT_VERSION: ${{ inputs.version }}
+        INPUT_DOWNLOAD_URL: ${{ inputs.download-url }}
+      run: |
+
+        echo ::group::Install Astro CLI
+
+        INSTALL_DIR="${HOME}/.local/bin"
+
+        # If Astro CLI is already available in PATH, skip installation
+        if command -v astro &> /dev/null; then
+          CLI_PATH=$(command -v astro)
+          # "astro version" returns output of the form: "Astro CLI Version: 1.29.0"
+          CLI_VERSION=$(astro version | awk '{print $4}')
+          echo "Astro CLI is already installed at ${CLI_PATH}, version ${CLI_VERSION}"
+          echo "CLI_VERSION=${CLI_VERSION}" >> $GITHUB_OUTPUT
+          echo "CLI_PATH=${CLI_PATH}" >> $GITHUB_OUTPUT
+          echo ::endgroup::
+          exit 0
+        fi
+
+        # check if version does not start with "v", then add "v" to it
+        if [[ "${INPUT_VERSION}" != "" && "${INPUT_VERSION}" != v* ]]; then
+          INPUT_VERSION="v${INPUT_VERSION}"
+        fi
+
+        # Direct download: when download-url is set, the binary is fetched from that URL
+        # and placed in the install directory.
+        # Supports both raw binaries and .tar.gz archives (GitHub Releases format).
+        if [[ -n "${INPUT_DOWNLOAD_URL}" ]]; then
+          mkdir -p "${INSTALL_DIR}"
+          echo "Downloading Astro CLI from ${INPUT_DOWNLOAD_URL} to ${INSTALL_DIR}"
+          if [[ "${INPUT_DOWNLOAD_URL}" == *.tar.gz ]]; then
+            curl -sSL "${INPUT_DOWNLOAD_URL}" | tar -xz -C "${INSTALL_DIR}" astro
+          else
+            curl -sSL "${INPUT_DOWNLOAD_URL}" -o "${INSTALL_DIR}/astro"
+          fi
+          chmod +x "${INSTALL_DIR}/astro"
+          echo "${INSTALL_DIR}" >> "${GITHUB_PATH}"
+          CLI_VERSION=$(${INSTALL_DIR}/astro version | awk '{print $4}')
+          echo "CLI_VERSION=${CLI_VERSION}" >> $GITHUB_OUTPUT
+          echo "CLI_PATH=${INSTALL_DIR}/astro" >> $GITHUB_OUTPUT
+          echo ::endgroup::
+          exit 0
+        fi
+
+        # Use godownloader.sh directly so we can control the install directory.
+        mkdir -p "${INSTALL_DIR}"
+        if [[ "${INPUT_VERSION}" == "" ]]; then
+          curl -sSL https://raw.githubusercontent.com/astronomer/astro-cli/main/godownloader.sh | bash -s -- -b "${INSTALL_DIR}"
+        else
+          curl -sSL https://raw.githubusercontent.com/astronomer/astro-cli/main/godownloader.sh | bash -s -- -b "${INSTALL_DIR}" "${INPUT_VERSION}"
+        fi
+        echo "${INSTALL_DIR}" >> "${GITHUB_PATH}"
+        CLI_VERSION=$(${INSTALL_DIR}/astro version | awk '{print $4}')
+        echo "CLI_VERSION=${CLI_VERSION}" >> $GITHUB_OUTPUT
+        echo "CLI_PATH=${INSTALL_DIR}/astro" >> $GITHUB_OUTPUT
+        echo ::endgroup::
+      shell: bash

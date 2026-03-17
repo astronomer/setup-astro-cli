@@ -1,0 +1,99 @@
+name: Unit Tests - CLI Installation Logic
+
+on:
+  push:
+  workflow_dispatch:
+
+# Each job tests one code path in the setup-astro-cli.
+# No Astro API credentials are required; all jobs use a fake astro binary.
+#
+# Code paths under test:
+#   1. astro already in PATH         → installation skipped
+#   2. download-url: raw binary      → fetched directly into ~/.local/bin
+#   3. download-url: .tar.gz archive → extracted directly into ~/.local/bin
+#
+# Note: jobs 2 and 3 rely on a background HTTP server persisting between steps,
+# which works on GitHub Actions runners but not in act self-hosted mode.
+
+jobs:
+
+  # 1. astro already in PATH → installation must be skipped
+  test-already-in-path:
+    name: "astro already in PATH: installation skipped"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Place fake astro binary in PATH
+        run: |
+          mkdir -p /tmp/test-bin
+          printf '#!/bin/bash\necho "Astro CLI Version: 1.99.0"\n' > /tmp/test-bin/astro
+          chmod +x /tmp/test-bin/astro
+          echo /tmp/test-bin >> "$GITHUB_PATH"
+
+      - name: Install Astro CLI (should be skipped)
+        uses: ./
+
+      - name: Verify astro was not replaced
+        run: |
+          which astro | grep "/tmp/test-bin/astro"
+          astro version | grep "1.99.0"
+
+  # 2. download-url: raw binary fetched directly
+  test-download-url:
+    name: "download-url: direct binary download"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Create fake astro binary and serve it over HTTP
+        run: |
+          mkdir -p /tmp/mirror
+          printf '#!/bin/bash\necho "Astro CLI Version: 1.99.0"\n' > /tmp/mirror/astro
+          chmod +x /tmp/mirror/astro
+          python3 -m http.server 18080 --directory /tmp/mirror &
+          sleep 1
+
+      - name: Install Astro CLI via download-url
+        uses: ./
+        with:
+          download-url: http://localhost:18080/astro
+
+      - name: Stop HTTP server
+        if: always()
+        run: pkill -f "http.server 18080" || true
+
+      - name: Verify astro resolves correctly
+        run: |
+          which astro | grep ".local/bin/astro"
+          astro version | grep "1.99.0"
+
+  # 3. download-url: .tar.gz archive fetched and extracted
+  test-download-url-tarball:
+    name: "download-url: .tar.gz archive extracted"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Create fake astro binary, pack as .tar.gz, and serve over HTTP
+        run: |
+          mkdir -p /tmp/mirror-tar /tmp/mirror-tar-serve
+          printf '#!/bin/bash\necho "Astro CLI Version: 1.99.0"\n' > /tmp/mirror-tar/astro
+          chmod +x /tmp/mirror-tar/astro
+          tar -czf /tmp/mirror-tar-serve/astro_1.99.0_linux_amd64.tar.gz -C /tmp/mirror-tar astro
+          python3 -m http.server 18081 --directory /tmp/mirror-tar-serve &
+          sleep 1
+
+      - name: Install Astro CLI via .tar.gz download-url
+        uses: ./
+        with:
+          download-url: http://localhost:18081/astro_1.99.0_linux_amd64.tar.gz
+
+      - name: Stop HTTP server
+        if: always()
+        run: pkill -f "http.server 18081" || true
+
+      - name: Verify astro resolves correctly
+        run: |
+          which astro | grep ".local/bin/astro"
+          astro version | grep "1.99.0"
