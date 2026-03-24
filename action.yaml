@@ -8,7 +8,7 @@ inputs:
   version:
     required: false
     default: ""
-    description: "The desired Astro CLI version to install. Example: '1.29.0' or 'v1.29.0'. Defaults to the latest version."
+    description: "The desired Astro CLI version to install. Example: '1.40.1' or 'v1.40.1'. Defaults to the latest version."
   download-url:
     required: false
     default: ""
