@@ -11,6 +11,8 @@ on:
 #   1. astro already in PATH         → installation skipped
 #   2. download-url: raw binary      → fetched directly into ~/.local/bin
 #   3. download-url: .tar.gz archive → extracted directly into ~/.local/bin
+#   4. pinned installer, default version → installs the version the input names
+#   5. pinned installer, explicit version → installs that version
 #
 # Note: jobs 2 and 3 rely on a background HTTP server persisting between steps,
 # which works on GitHub Actions runners but not in act self-hosted mode.
@@ -97,3 +99,48 @@ jobs:
         run: |
           which astro | grep ".local/bin/astro"
           astro version | grep "1.99.0"
+
+  # 4. pinned installer, default version → the installed CLI must match the
+  #    version the action declares, so a stale pin cannot pass unnoticed
+  test-installer-default-version:
+    name: "installer: default version installs what the input declares"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Read the declared default
+        id: declared
+        run: |
+          VERSION=$(sed -n '/^  version:/,/description:/p' action.yaml \
+            | sed -n 's/^ *default: *"\(.*\)"/\1/p')
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "action declares version: ${VERSION}"
+
+      - name: Install Astro CLI
+        uses: ./
+
+      - name: Verify the installed version matches the declared default
+        env:
+          DECLARED: ${{ steps.declared.outputs.version }}
+        run: |
+          which astro | grep ".local/bin/astro"
+          INSTALLED=$(astro version | awk '{print $4}')
+          echo "declared=${DECLARED} installed=${INSTALLED}"
+          test "${INSTALLED}" = "${DECLARED}"
+
+  # 5. pinned installer, explicit version → the input wins
+  test-installer-explicit-version:
+    name: "installer: explicit version is honoured"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Install Astro CLI 1.44.0
+        uses: ./
+        with:
+          version: "1.44.0"
+
+      - name: Verify astro resolves correctly
+        run: |
+          which astro | grep ".local/bin/astro"
+          astro version | grep "1.44.0"
