@@ -23,7 +23,7 @@ The following table lists the configuration options for the Setup Astro CLI acti
 
 | Name | Default | Description |
 | ---|---|--- |
-| `version` | `""` (latest) | The desired Astro CLI version to install. Example: `1.40.1` or `v1.40.1`. Defaults to the latest version. |
+| `version` | `1.45.0` | The desired Astro CLI version to install. Example: `1.40.1` or `v1.40.1`. The default is pinned, so a given ref of this action always installs the same CLI version. Bump it to move. |
 | `download-url` | `""` | Direct URL to download the Astro CLI binary. Supports both raw binaries and `.tar.gz` archives. When set, bypasses the standard installer. |
 
 ## Outputs
