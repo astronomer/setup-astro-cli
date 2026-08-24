@@ -7,8 +7,8 @@ branding:
 inputs:
   version:
     required: false
-    default: ""
-    description: "The desired Astro CLI version to install. Example: '1.40.1' or 'v1.40.1'. Defaults to the latest version."
+    default: "1.45.0"
+    description: "The desired Astro CLI version to install. Example: '1.40.1' or 'v1.40.1'. Pinned so a given ref of this action always installs the same CLI."
   download-url:
     required: false
     default: ""
@@ -73,11 +73,18 @@ runs:
         fi
 
         # Use godownloader.sh directly so we can control the install directory.
+        # The script is pinned to an astro-cli commit instead of main, so a run
+        # cannot execute unreviewed code. A commit and not a tag: tags can be
+        # moved, and astro-cli's copy at a release tag names the release before
+        # it. The version installed comes from the version input, not from this
+        # script.
+        GODOWNLOADER_URL="https://raw.githubusercontent.com/astronomer/astro-cli/0dfc4bff5cbbf014ce092abf3a421ca41781cabe/godownloader.sh"
+
         mkdir -p "${INSTALL_DIR}"
         if [[ "${INPUT_VERSION}" == "" ]]; then
-          curl -sSL https://raw.githubusercontent.com/astronomer/astro-cli/main/godownloader.sh | bash -s -- -b "${INSTALL_DIR}"
+          curl -sSL "${GODOWNLOADER_URL}" | bash -s -- -b "${INSTALL_DIR}"
         else
-          curl -sSL https://raw.githubusercontent.com/astronomer/astro-cli/main/godownloader.sh | bash -s -- -b "${INSTALL_DIR}" "${INPUT_VERSION}"
+          curl -sSL "${GODOWNLOADER_URL}" | bash -s -- -b "${INSTALL_DIR}" "${INPUT_VERSION}"
         fi
         echo "${INSTALL_DIR}" >> "${GITHUB_PATH}"
         CLI_VERSION=$(${INSTALL_DIR}/astro version | awk '{print $4}')
